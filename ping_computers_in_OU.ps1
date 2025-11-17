@@ -13,8 +13,8 @@
 .PARAMETER PingCount
     Number of echo requests to send (default 1).
 
-.PARAMETER TimeoutMs
-    Timeout in milliseconds per ping attempt (default 1000).
+.PARAMETER Timeout
+    Timeout in seconds per ping attempt (default 1).
 
 .PARAMETER OutCsv
     Path to CSV file to save results.
@@ -25,7 +25,7 @@
 
 param(
        # [Parameter(Mandatory = $true)] 
-        [string]$SearchBase = 'OU=Blagoevgrad,OU=CU,OU=ESO,OU=1Computers,DC=eso,DC=bg',
+        [string]$SearchBase = 'OU=Workstations,DC=contoso,DC=com',
         [int]$PingCount = 1,
         [int]$TimeoutMs = 1000,
         [string]$OutCsv = 'F:\Temp\querys ps1\ping computers in OU\resultPCs.csv'
@@ -71,12 +71,12 @@ $results = foreach ($c in $computers) {
         $pingReply = $null
         try {
                 # Use Test-Connection to get roundtrip time; avoid -Quiet to capture ResponseTime
-                $pingReply = Test-Connection -ComputerName $target -Count $PingCount -TimeoutMilliseconds $TimeoutMs -ErrorAction Stop
+                $pingReply = Test-Connection -ComputerName $target -Count $PingCount -TimeoutSeconds 1 -ErrorAction Stop
                 $status = if ($pingReply) { 'Online' } else { 'Unreachable' }
-                $avgMs = if ($pingReply) { ($pingReply | Measure-Object -Property ResponseTime -Average).Average } else { $null }
+               # $avgMs = if ($pingReply) { ($pingReply | Measure-Object -Property ResponseTime -Average).Average } else { $null }
         } catch {
                 $status = 'Unreachable'
-                $avgMs = $null
+                #$avgMs = $null
         }
 
         [PSCustomObject]@{
@@ -84,12 +84,23 @@ $results = foreach ($c in $computers) {
                 Host        = $target
                 IPs         = ($ips -join ', ')
                 PingStatus  = $status
-                AvgLatencyMs = if ($avgMs) { [int]$avgMs } else { $null }
+                #AvgLatencyMs = if ($avgMs) { [int]$avgMs } else { $null }
         }
 }
 
 # Output to console
-$results | Format-Table -AutoSize
+$results |
+        Sort-Object {
+                $firstIp = ($_.IPs -split ',\s*' | Select-Object -First 1)
+                if ($firstIp) {
+                        try {
+                                $bytes = [System.Net.IPAddress]::Parse($firstIp).GetAddressBytes()
+                                [Array]::Reverse($bytes)
+                                [System.BitConverter]::ToUInt32($bytes, 0)
+                        } catch { 0 }
+                } else { 0 }
+        } |
+        Format-Table -AutoSize
 
 # Optional CSV export
 if ($OutCsv) {
