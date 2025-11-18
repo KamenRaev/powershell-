@@ -24,12 +24,11 @@
 #>
 
 param(
-       # [Parameter(Mandatory = $true)] 
-        [string]$SearchBase = 'OU=CU,OU=ESO,OU=1Computers,DC=eso,DC=bg',
-        [string]$CsvPath = 'F:\Temp\querys ps1\ping computers in OU\list-PCs.csv',
+        [string]$SearchBase = 'OU=Workstations,DC=contoso,DC=com',
+        [string]$CsvPath = 'F:\Temp\list-PCs.csv',
         [int]$PingCount = 1,
         [int]$TimeoutMs = 1000,
-        [string]$OutCsv = 'F:\Temp\querys ps1\ping computers in OU\result-PCs-csv.csv'
+        [string]$OutCsv = 'F:\Temp\result-PCs-csv.csv'
 )
 
 function Ensure-ADModule {
