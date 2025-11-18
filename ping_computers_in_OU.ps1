@@ -107,7 +107,6 @@ $results = foreach ($c in $computers) {
                 # Use Test-Connection to get roundtrip time; avoid -Quiet to capture ResponseTime
                 $pingReply = Test-Connection -ComputerName $target -Count $PingCount -TimeoutSeconds $TimeoutSeconds -ErrorAction Stop
                 $status = if ($pingReply) { 'Online' } else { 'Unreachable' }
-               # $avgMs = if ($pingReply) { ($pingReply | Measure-Object -Property ResponseTime -Average).Average } else { $null }
         } catch {
                 $status = 'Unreachable'
                 #$avgMs = $null
@@ -118,7 +117,6 @@ $results = foreach ($c in $computers) {
                 Host        = $target
                 IPs         = ($ips -join ', ')
                 PingStatus  = $status
-                #AvgLatencyMs = if ($avgMs) { [int]$avgMs } else { $null }
         }
 }
 
