@@ -1,11 +1,11 @@
 <#
 .SYNOPSIS
-    Get computer accounts from an AD OU and ping/resolve them.
+    Get computer accounts from an CSV file or AD OU and ping/resolve them.
 
 .DESCRIPTION
-    Uses the ActiveDirectory module (Get-ADComputer) to enumerate computer accounts in a specified OU (distinguishedName).
-    For each computer it will attempt to resolve IP addresses and perform a Test-Connection (ping).
-    Exports results to console and optionally to CSV.
+        Uses the ActiveDirectory module (Get-ADComputer) or a CSV file to enumerate computers.
+        For each computer it will attempt to resolve IP addresses and perform a Test-Connection (ping).
+        Exports results to console and optionally to CSV.
 
 .PARAMETER SearchBase
     The distinguishedName of the OU to search (example: "OU=Workstations,OU=NY,DC=contoso,DC=com").
@@ -25,10 +25,11 @@
 
 param(
        # [Parameter(Mandatory = $true)] 
-        [string]$SearchBase = 'OU=Workstations,DC=contoso,DC=com',
+        [string]$SearchBase = 'OU=CU,OU=ESO,OU=1Computers,DC=eso,DC=bg',
+        [string]$CsvPath = 'F:\Temp\querys ps1\ping computers in OU\list-PCs.csv',
         [int]$PingCount = 1,
         [int]$TimeoutMs = 1000,
-        [string]$OutCsv = 'F:\Temp\querys ps1\ping computers in OU\resultPCs.csv'
+        [string]$OutCsv = 'F:\Temp\querys ps1\ping computers in OU\result-PCs-csv.csv'
 )
 
 function Ensure-ADModule {
@@ -55,9 +56,43 @@ function Resolve-IPs {
         }
 }
 
-Ensure-ADModule
 
-$computers = Get-ADComputer -Filter * -SearchBase $SearchBase -Properties DNSHostName | Select-Object Name, DNSHostName
+# Determine timeout (Test-Connection expects seconds)
+$TimeoutSeconds = [int]([math]::Max(1, [math]::Ceiling($TimeoutMs / 1000)))
+
+# Source computer list: CSV (if provided) or Active Directory
+if ($CsvPath) {
+        Write-host "Importing computer list from CSV: $CsvPath"
+        if (-not (Test-Path -Path $CsvPath)) {
+                Write-Error "CSV file not found: $CsvPath"
+                exit 1
+        }
+        try {
+                $raw = Import-Csv -Path $CsvPath -ErrorAction Stop
+        } catch {
+                Write-Error "Failed to import CSV: $_"
+                exit 1
+        }
+
+        $computers = foreach ($row in $raw) {
+        $dns = if ($row.DNSHostName) { $row.DNSHostName } 
+                elseif ($row.ComputerName) { $row.ComputerName } 
+                elseif ($row.Name) { $row.Name } 
+                elseif ($row.Host) { $row.Host } 
+                else { $null }
+
+        if ($dns -or $row.Name) {
+                [PSCustomObject]@{
+                Name        = if ($row.Name) { $row.Name } else { $dns }
+                DNSHostName = $dns
+                }
+        }
+        }
+} else {
+        Write-Host "Querying Active Directory for computers in OU: $SearchBase"
+        Ensure-ADModule
+        $computers = Get-ADComputer -Filter * -SearchBase $SearchBase -Properties DNSHostName | Select-Object Name, DNSHostName
+}
 
 if (-not $computers) {
         Write-Warning "No computer accounts found in '$SearchBase'."
@@ -71,7 +106,7 @@ $results = foreach ($c in $computers) {
         $pingReply = $null
         try {
                 # Use Test-Connection to get roundtrip time; avoid -Quiet to capture ResponseTime
-                $pingReply = Test-Connection -ComputerName $target -Count $PingCount -TimeoutSeconds 1 -ErrorAction Stop
+                $pingReply = Test-Connection -ComputerName $target -Count $PingCount -TimeoutSeconds $TimeoutSeconds -ErrorAction Stop
                 $status = if ($pingReply) { 'Online' } else { 'Unreachable' }
                # $avgMs = if ($pingReply) { ($pingReply | Measure-Object -Property ResponseTime -Average).Average } else { $null }
         } catch {
